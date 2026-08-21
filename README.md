@@ -17,6 +17,8 @@ Tüm HTML, CSS ve JavaScript `index.html` içindedir; internet olmadan da (Tailw
 - **Seri (streak) ve istatistikler** — üst üste tamamlanan gün sayısı, tam gün sayısı, son 7 günün mini grafiği.
 - **Kalıcı kayıt** — her dokunuş anında `localStorage`'a yazılır; uygulama kapatılıp açılsa da veriler durur.
 - Metin seçimi kapalı, çift dokunuşla yakınlaştırma engellenmiş, `safe-area` destekli (çentikli ekranlar) app-like arayüz.
+- **Bilgisayar uyumlu** — 900px ve üzeri ekranlarda alt bar yerini sol yan menüye bırakır, içerik ortalanır,
+  fare için hover efektleri ve özel kaydırma çubuğu devreye girer. Telefon, tablet ve masaüstünde aynı veriyle çalışır.
 
 ## Kullanım
 
