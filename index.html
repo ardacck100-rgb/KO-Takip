@@ -146,9 +146,11 @@
     flex:1;min-width:0;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;
     padding:13px 14px;font-size:14px;color:var(--txt);outline:none;
   }
+  textarea.inp{resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:1.45}
   .row2{display:flex;gap:10px;margin-top:12px}
   .row2 > div{flex:1;min-width:0}
   .row2 > div.narrow{flex:0 0 88px}
+  .row2 .btn-line{padding:13px 8px;font-size:13px;gap:6px}
   .fld{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px}
   .inp:focus{border-color:rgba(255,215,0,.55)}
   .inp::placeholder{color:#6c6c6c}
@@ -341,7 +343,10 @@
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12.5 5 5L20 7"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg>',
     restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
-    wipe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v6c0 5 3.8 8.6 9 9 5.2-.4 9-4 9-9V7l-9-5Z"/><path d="m9 9 6 6M15 9l-6 6"/></svg>'
+    wipe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v6c0 5 3.8 8.6 9 9 5.2-.4 9-4 9-9V7l-9-5Z"/><path d="m9 9 6 6M15 9l-6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>',
+    up:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="m7 13 5-5 5 5"/><path d="M4 4h16"/></svg>',
+    file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/></svg>'
   };
 
   function defaults(){
@@ -433,24 +438,29 @@
      ========================================================= */
   var S = load();
 
+  // Eksik alanları tamamlar (eski sürüm verisi veya dışarıdan gelen yedek için)
+  function normalize(p){
+    var base = freshState();
+    if(!p || typeof p !== 'object') return base;
+    p.char    = Object.assign(base.char, p.char || {});
+    p.np      = Object.assign(base.np, p.np || {});
+    p.streak  = Object.assign(base.streak, p.streak || {});
+    p.history = (p.history && typeof p.history === 'object') ? p.history : {};
+    p.tasks   = p.tasks || base.tasks;
+    ['daily','pk','goals'].forEach(function(k){
+      if(!Array.isArray(p.tasks[k])) p.tasks[k] = base.tasks[k];
+    });
+    p.lastReset = p.lastReset || dayKey();
+    p.tab = p.tab || 'daily';
+    p.v = 1;
+    return p;
+  }
+
   function load(){
     try{
       var raw = localStorage.getItem(LS_KEY);
       if(!raw) return freshState();
-      var p = JSON.parse(raw);
-      var base = freshState();
-      // eksik alanları tamamla (eski sürümden gelen veriler için)
-      p.char    = Object.assign(base.char, p.char || {});
-      p.np      = Object.assign(base.np, p.np || {});
-      p.streak  = Object.assign(base.streak, p.streak || {});
-      p.history = p.history || {};
-      p.tasks   = p.tasks || base.tasks;
-      ['daily','pk','goals'].forEach(function(k){
-        if(!Array.isArray(p.tasks[k])) p.tasks[k] = base.tasks[k];
-      });
-      p.lastReset = p.lastReset || dayKey();
-      p.tab = p.tab || 'daily';
-      return p;
+      return normalize(JSON.parse(raw));
     }catch(e){
       return freshState();
     }
@@ -459,6 +469,57 @@
   function save(){
     try{ localStorage.setItem(LS_KEY, JSON.stringify(S)); }
     catch(e){ toast('Kayıt yapılamadı (depolama dolu?)'); }
+  }
+
+  /* ----- Yedeği dışa aktar / içe aktar ----- */
+  function legacyCopy(txt){
+    try{
+      var ta = document.getElementById('backupBox');
+      if(!ta) return false;
+      ta.value = txt; ta.focus(); ta.select(); ta.setSelectionRange(0, 999999);
+      return document.execCommand('copy');
+    }catch(e){ return false; }
+  }
+
+  function exportData(){
+    var json = JSON.stringify(S, null, 2);
+    var box = document.getElementById('backupBox');
+    if(box) box.value = json;
+
+    var downloaded = false;
+    try{
+      var url = URL.createObjectURL(new Blob([json], { type:'application/json' }));
+      var a = document.createElement('a');
+      a.href = url; a.download = 'ko-takip-yedek-' + dayKey() + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+      downloaded = true;
+    }catch(e){}
+
+    buzz(15);
+    var base = downloaded ? 'Yedek dosyası indirildi' : 'Yedek aşağıdaki kutuya yazıldı';
+    var done = function(extra){ toast(base + extra); };
+    try{
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(json).then(function(){ done(' + panoya kopyalandı'); }, function(){ done(''); });
+        return;
+      }
+    }catch(e){}
+    done(legacyCopy(json) ? ' + panoya kopyalandı' : '');
+  }
+
+  function importData(raw){
+    var obj = null;
+    try{ obj = JSON.parse(String(raw || '').trim()); }catch(e){}
+    if(!obj || typeof obj !== 'object' || !obj.tasks || !Array.isArray(obj.tasks.daily)){
+      buzz(30); toast('Geçersiz yedek verisi'); return;
+    }
+    confirmBox('Yedek yüklensin mi?', 'Şu anki görevlerin, ilerlemen ve karakter bilgin bu yedekteki verilerle değiştirilecek.', function(){
+      S = normalize(obj);
+      S.tab = 'profile';
+      save(); render();
+      buzz([12,40,12]); toast('Yedek geri yüklendi ✅');
+    });
   }
 
   /* =========================================================
@@ -632,6 +693,19 @@
     h += '<div class="section-title" style="margin-top:22px"><span class="dot"></span>Son 7 Gün</div>';
     h += '<div class="card" style="padding:10px 12px 12px">'+weekChart()+'</div>';
 
+    h += '<div class="section-title" style="margin-top:22px"><span class="dot"></span>Yedekleme</div>';
+    h += '<div class="card" style="padding:14px">';
+    h += '<div class="fld">Yedek verisi (JSON)</div>';
+    h += '<textarea class="inp" id="backupBox" rows="4" spellcheck="false" placeholder="Dışa Aktar\'a bas → yedeğin buraya gelir, dosya olarak iner ve panoya kopyalanır.&#10;İçe aktarmak için elindeki yedeği buraya yapıştırıp İçe Aktar\'a bas."></textarea>';
+    h += '<div class="row2" style="margin-top:10px">';
+    h += '<div><button class="btn-line gold press" id="exportBtn">'+ICONS.down+' Dışa Aktar</button></div>';
+    h += '<div><button class="btn-line gold press" id="importTextBtn">'+ICONS.up+' İçe Aktar</button></div>';
+    h += '</div>';
+    h += '<button class="btn-line press" id="importFileBtn" style="margin-top:10px">'+ICONS.file+' Dosyadan Yükle (.json)</button>';
+    h += '<input type="file" id="importFile" accept="application/json,.json" style="display:none">';
+    h += '<div style="margin-top:10px;font-size:11px;color:#6b6b6b;line-height:1.6;text-align:center">Yedek; karakter bilgisi, seri, görevler, hedefler, NP ve geçmişi içerir. Telefon değiştirirken bu metni taşıman yeterli.</div>';
+    h += '</div>';
+
     h += '<div class="section-title" style="margin-top:22px"><span class="dot"></span>Yönetim</div>';
     h += '<div style="display:flex;flex-direction:column;gap:10px">';
     h += '<button class="btn-line gold press" id="restoreBtn">'+ICONS.restore+' Varsayılan Görevleri Geri Yükle</button>';
@@ -747,6 +821,30 @@
     if(pn) pn.addEventListener('input', function(){ S.char.name = pn.value.slice(0,24); updateCharLine(); save(); });
     if(pc) pc.addEventListener('input', function(){ S.char.cls  = pc.value.slice(0,18); updateCharLine(); save(); });
     if(pl) pl.addEventListener('input', function(){ S.char.lvl  = pl.value.slice(0,3);  updateCharLine(); save(); });
+
+    // yedekleme
+    var eb = document.getElementById('exportBtn');
+    if(eb) eb.addEventListener('click', exportData);
+
+    var itb = document.getElementById('importTextBtn');
+    if(itb) itb.addEventListener('click', function(){
+      var box = document.getElementById('backupBox');
+      importData(box ? box.value : '');
+    });
+
+    var ifb = document.getElementById('importFileBtn'), ifile = document.getElementById('importFile');
+    if(ifb && ifile){
+      ifb.addEventListener('click', function(){ ifile.click(); });
+      ifile.addEventListener('change', function(){
+        var f = ifile.files && ifile.files[0];
+        if(!f) return;
+        var r = new FileReader();
+        r.onload  = function(){ importData(r.result); };
+        r.onerror = function(){ toast('Dosya okunamadı'); };
+        r.readAsText(f);
+        ifile.value = '';
+      });
+    }
 
     // yönetim
     var rb = document.getElementById('restoreBtn');
